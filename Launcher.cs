@@ -87,6 +87,9 @@ public class LauncherWindow {
         foreach(var name in new[]{"Install","Download","Check","Restore","ShareInstalled"}) {
             string mode=name;Get<Button>(name).Click+=async(s,e)=>await Operate(mode);
         }
+        Get<Button>("InstallPublished").Click+=async(s,e)=>await InstallPublished();
+        Get<Button>("HostExport").Click+=async(s,e)=>await HostTransfer(true);
+        Get<Button>("HostImport").Click+=async(s,e)=>await HostTransfer(false);
         Click("ShareSelected",()=>CopyCode(Selected()));
         Click("ApplyCode",()=>{
             var ids=FriendCode.Decode(code.Text,catalog.CatalogId,catalog.Catalog);
@@ -142,13 +145,41 @@ public class LauncherWindow {
         foreach(var name in new[]{"Install","Download","Check","ShareSelected"}) Get<Button>(name).IsEnabled=!busy && ids.Length>0;
     }
     void SetBusy(bool value){
-        busy=value;foreach(var name in new[]{"Browse","Restore","ShareInstalled","ApplyCode","Folder","Code","ModRows"}) Get<UIElement>(name).IsEnabled=!busy;
+        busy=value;foreach(var name in new[]{"InstallPublished","HostExport","HostImport","Browse","Restore","ShareInstalled","ApplyCode","Folder","Code","ModRows"}) Get<UIElement>(name).IsEnabled=!busy;
         progress.Visibility=busy?Visibility.Visible:Visibility.Collapsed;progress.IsIndeterminate=busy;progress.Value=0;RefreshCount();
     }
     void CopyCode(string[] ids){
         if(ids.Length==0) throw new IOException("В папке игры не найдено полностью установленных модов этой версии каталога.");
         string result=FriendCode.Encode(catalog.CatalogId,catalog.Catalog,ids);code.Text=result;code.SelectAll();Clipboard.SetText(result);
         Report("Код скопирован. Модов в наборе: "+ids.Length+".");
+    }
+    async Task InstallPublished(){
+        if(busy) return;
+        SetBusy(true);
+        try {
+            var engine=new Engine(folder.Text,Engine.DefaultCache,Report);
+            Report("Проверяю опубликованную сборку b73…");
+            var release=await Task.Run(()=>PublishedPack.Latest(engine.CatalogId));
+            var question="Установить сборку хоста "+release.tag+" в выбранную папку? Мастерская загрузит доработки и при необходимости архивы модов, указанных хостом. Закройте игру перед установкой.";
+            if(MessageBox.Show(Window,question,"Сборка с GitHub",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes){
+                Report("Установка отменена."); return;
+            }
+            await Task.Run(()=>release.Install(engine,Report));
+        } catch(Exception ex){Error(ex);} finally{SetBusy(false);}
+    }
+    async Task HostTransfer(bool create){
+        if(busy) return;
+        FileDialog dialog;
+        if(create) dialog=new SaveFileDialog{FileName="RayLink-b73-patch.zip"};
+        else dialog=new OpenFileDialog();
+        dialog.Filter="ZIP мастерской (*.zip)|*.zip";
+        if(dialog.ShowDialog(Window)!=true) return;
+        if(!create && MessageBox.Show(Window,"Применить доработки хоста? Для недостающих файлов мастерская использует кэш или скачает архивы модов из интернета. Файлы, которые хост удалил из исходной сборки, также будут удалены. Используйте архив от знакомого хоста.","Доработки хоста",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
+        SetBusy(true);
+        try {
+            var engine=new Engine(folder.Text,Engine.DefaultCache,Report);
+            await Task.Run(()=>engine.HostZip(dialog.FileName,create));
+        } catch(Exception ex){Error(ex);} finally{SetBusy(false);}
     }
     async Task Operate(string mode){
         if(busy) return;

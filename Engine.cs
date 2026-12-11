@@ -42,7 +42,7 @@ public class Change { public string path, before, after; }
 
 public class Record { public string transaction; public List<Change> files; }
 
-public class Engine {
+public partial class Engine {
     public static readonly string DefaultRoot = @"C:\RayLinkGames\Anomaly\game";
     public static readonly string DefaultCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RayLinkModSetup","downloads");
     readonly string root, cache, state, data, journal;
@@ -161,6 +161,32 @@ public class Engine {
             if(p.ExitCode!=0) throw new IOException("Ошибка распаковки: "+error);
         }
     }
+    static void CleanUnpack(string tmp) {
+        if(!Directory.Exists(tmp)) return;
+        var parent=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+        var full=Path.GetFullPath(tmp);
+        Guid token;
+        const string prefix="anomaly-pack-";
+        var name=Path.GetFileName(full);
+        if(!String.Equals(Path.GetDirectoryName(full),parent,StringComparison.OrdinalIgnoreCase) ||
+           !name.StartsWith(prefix,StringComparison.Ordinal) || !Guid.TryParseExact(name.Substring(prefix.Length),"N",out token))
+            throw new IOException("Некорректная временная папка.");
+        foreach(var entry in Directory.EnumerateFileSystemEntries(full,"*",SearchOption.AllDirectories)) {
+            var attr=File.GetAttributes(entry);
+            if((attr & FileAttributes.ReadOnly)!=0) File.SetAttributes(entry,attr & ~FileAttributes.ReadOnly);
+        }
+        Directory.Delete(full,true);
+    }
+    static string PreparedSource(string unpacked,Asset f) {
+        var src=Under(unpacked,f.src);
+        if(f.easy) {
+            var enc=Encoding.GetEncoding(28591);
+            var text=enc.GetString(File.ReadAllBytes(src)).Replace("local easyhealing=false","local easyhealing=true");
+            File.WriteAllBytes(src,enc.GetBytes(text));
+        }
+        if(!File.Exists(src) || Hash(src)!=f.sha) throw new IOException("Контрольная сумма файла не совпала: "+f.path);
+        return src;
+    }
     void ValidateJournal(List<Change> changes) {
         var allowed=pack.files.ToDictionary(f=>f.path,StringComparer.OrdinalIgnoreCase);
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -234,13 +260,23 @@ public class Engine {
 
     }
     public void Run(string mode) {
+        Locked(delegate {
+            if(File.Exists(HostPending)) {
+                if(mode=="check" || Process.GetProcessesByName("AnomalyCoopDX11AVX").Length>0)
+                    throw new IOException("Сначала завершите перенос доработок при закрытой игре.");
+                ResumeHost();
+            }
+            RunLocked(mode);
+        });
+    }
+    void Locked(Action action) {
         ValidateRoot();
         string lockName="RayLinkCommunityMods-"+BitConverter.ToString(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(root.ToUpperInvariant()))).Replace("-","");
         using(var mutex=new Mutex(false,lockName)) {
             bool acquired;
             try { acquired=mutex.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; }
             if(!acquired) throw new IOException("Уже работает другой экземпляр установщика.");
-            try { RunLocked(mode); } finally { mutex.ReleaseMutex(); }
+            try { action(); } finally { mutex.ReleaseMutex(); }
         }
     }
     void RunLocked(string mode) {
@@ -267,13 +303,7 @@ public class Engine {
                 var archive=Fetch(a); Unpack(archive,Under(tmp,a.name));
             }
             foreach(var f in needed) {
-                var src=Under(Under(tmp,f.mod),f.src);
-                if(f.easy) {
-                    var enc=Encoding.GetEncoding(28591);
-                    var text=enc.GetString(File.ReadAllBytes(src)).Replace("local easyhealing=false","local easyhealing=true");
-                    File.WriteAllBytes(src,enc.GetBytes(text));
-                }
-                if(!ValidArchive(src,f.sha)) throw new IOException("Контрольная сумма файла не совпала: "+f.path);
+                PreparedSource(Under(tmp,f.mod),f);
             }
             var changes=File.Exists(journal)?ReadRecord(journal).files:new List<Change>();
             var ownedPaths=new HashSet<string>(changes.Select(c=>c.path),StringComparer.OrdinalIgnoreCase);
@@ -308,14 +338,7 @@ public class Engine {
             File.Delete(pending);
             log("Готово. Контрольные суммы всех файлов совпали.");
         } finally {
-            if(Path.GetDirectoryName(tmp).TrimEnd('\\').Equals(Path.GetTempPath().TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
-               && Path.GetFileName(tmp).StartsWith("anomaly-pack-")) {
-                foreach(string item in Directory.EnumerateFileSystemEntries(tmp,"*",SearchOption.AllDirectories)) {
-                    var attr=File.GetAttributes(item);
-                    if((attr&FileAttributes.ReadOnly)!=0) File.SetAttributes(item,attr&~FileAttributes.ReadOnly);
-                }
-                Directory.Delete(tmp,true);
-            }
+            CleanUnpack(tmp);
         }
     }
 }

@@ -2,6 +2,13 @@
 !/.gitignore
 !/README.md
 !/Engine.cs
+!/HostZip.cs
+!/PublishedPack.cs
+!/packages/
+!/packages/b73/
+!/packages/b73/channel.json
+!/packages/b73/RayLink-b73-update.zip
+!/baseline.gz
 !/InternetDownload.cs
 !/Launcher.cs
 !/SelectionStore.cs
