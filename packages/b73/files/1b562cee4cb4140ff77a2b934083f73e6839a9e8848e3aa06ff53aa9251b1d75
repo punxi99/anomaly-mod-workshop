@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='windows-1251'?>
+<string_table><string id="workshop_items_counts"><text>Carried %d of %d | In checked personal stashes %d</text></string><string id="workshop_items_condition"><text> | Condition at least %d%%</text></string><string id="workshop_items_unseen"><text> | Unloaded stashes %d</text></string><string id="workshop_items_partial"><text> | Stash coverage incomplete</text></string><string id="workshop_items_boxes"><text> | Unit: boxes</text></string><string id="workshop_items_uses"><text> | Unit: uses</text></string></string_table>

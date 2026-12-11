@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<w>
+    <panel x="36" y="648" width="730" height="46" stretch="1">
+        <texture a="210">ui\ui_console</texture>
+        <label x="9" y="2" width="712" height="42" complex_mode="1">
+            <text align="l" vert_align="c" font="letterica16" r="240" g="229" b="192"/>
+        </label>
+    </panel>
+</w>

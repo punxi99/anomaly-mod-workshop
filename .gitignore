@@ -26,3 +26,9 @@
 !/network/bundle.py
 !/network/download.py
 !/network/network.zip
+!/packages/build_index.py
+!/packages/b73/index.json
+!/packages/b73/files/
+!/packages/b73/files/*
+!/.gitattributes
+!/test-published.ps1

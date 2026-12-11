@@ -12,6 +12,12 @@ function Press($w,$button){$w.FindName($button).RaiseEvent([Windows.RoutedEventA
 function Require($value,$msg){if(!$value){throw $msg}}
 $pda='iTheon PDA Taskboard'
 $w=Open-Workshop $empty $settings
+Require ($w.FindName('HomePage').Visibility -eq 'Visible' -and $w.FindName('AdvancedBody').Visibility -eq 'Collapsed') 'simple mode at startup'
+Press $w Advanced
+Require ($w.FindName('AdvancedBody').Visibility -eq 'Visible' -and $w.FindName('HomePage').Visibility -eq 'Collapsed') 'advanced mode'
+Press $w BackHome
+Require ($w.FindName('HomePage').Visibility -eq 'Visible') 'return to simple mode'
+Press $w Advanced
 Require (!((Box $w $pda).IsChecked)) 'clean profile'
 (Box $w $pda).IsChecked=$true
 Press $w NavLog
@@ -53,4 +59,3 @@ if($InstalledGame){
  $w.Close()
 }
 "Selection regression checks passed."
-

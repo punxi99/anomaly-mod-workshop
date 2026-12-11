@@ -1,0 +1,89 @@
+-- RayLink b73. Source events identify trophies, ownership confirms completion.
+local pending, handled = {}, {}
+local ready, all_sources = false, false
+local generic_after = 0
+local wait_ms = 3000
+
+local function reset()
+    pending, handled = {}, {}
+    ready = false
+end
+
+local function begin_play()
+    reset()
+    ready = true
+    all_sources = getFS():exist("$game_config$", "workshop_auto_unload_all.flag") ~= nil
+    generic_after = time_global() + 5000
+end
+
+local function queue(item)
+    if not ready or not item or not IsWeapon(item) then return end
+    local sec = item:section()
+    if IsItem("fake_ammo_wpn", sec) then return end
+    local id, name = item:id(), item:name()
+    if handled[id] ~= name then pending[id] = {section=sec, name=name, expires=time_global()+wait_ms} end
+end
+
+local function ground(item, flags)
+    if item and not item:parent() and (not flags or flags.ret_value ~= false) then
+        handled[item:id()] = nil
+        queue(item)
+    end
+end
+
+local function corpse(obj)
+    return obj and IsStalker(obj) and not obj:alive() and obj:section() ~= "coop_player_avatar"
+end
+
+local function from_box(box,item)
+    if all_sources or corpse(box) then queue(item) end
+end
+
+local function moved(npc_id,item,mode,bag)
+    if mode == "loot" and bag == EDDListType.iDeadBodyBag and npc_id then
+        from_box(level.object_by_id(npc_id),item)
+    end
+end
+
+local function acquired(item)
+    -- Join snapshots also emit a generic take. Only accept generic events after settling in broad mode.
+    if all_sources and time_global() >= generic_after then queue(item) end
+end
+
+local function dropped(item)
+    if item then pending[item:id()], handled[item:id()] = nil, nil end
+end
+
+local function tick()
+    if not ready or not db.actor or not next(pending) then return end
+    local now = time_global()
+    for id, entry in pairs(pending) do
+        local item = level.object_by_id(id)
+        if now >= entry.expires or (item and (item:section() ~= entry.section or item:name() ~= entry.name)) then
+            pending[id] = nil
+        elseif item then
+            local parent = item:parent()
+            if parent and parent:id() == db.actor:id() and coop_economy_core.root_of(id) == db.actor:id() then
+                pending[id], handled[id] = nil, entry.name
+                if item:condition() < 0.40 and item:get_ammo_in_magazine() > 0 then
+                    item:force_unload_magazine(true)
+                end
+            end
+        end
+    end
+end
+
+function on_game_start()
+    RegisterScriptCallback("on_game_load",reset)
+    RegisterScriptCallback("on_before_level_changing",reset)
+    RegisterScriptCallback("actor_on_first_update",begin_play)
+    RegisterScriptCallback("actor_on_item_before_pickup",ground)
+    RegisterScriptCallback("ActorMenu_on_item_after_move",moved)
+    RegisterScriptCallback("actor_on_item_take_from_box",from_box)
+    RegisterScriptCallback("actor_on_item_take",acquired)
+    RegisterScriptCallback("actor_on_trade",function(item,sold)
+        if sold then dropped(item) elseif all_sources then queue(item) elseif item then pending[item:id()] = nil end
+    end)
+    RegisterScriptCallback("actor_on_item_drop",dropped)
+    RegisterScriptCallback("actor_on_update",tick)
+end

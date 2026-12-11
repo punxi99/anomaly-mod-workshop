@@ -1,0 +1,104 @@
+-- RayLink b73 + iTheon PDA Taskboard. The engine's online registry belongs to the loaded level.
+function level_of(obj)
+    if not obj then return nil end
+    local ok, id = pcall(function() return game_graph():vertex(obj:game_vertex_id()):level_id() end)
+    if ok then return id end
+end
+
+function same_map(a, b)
+    local level_id = level_of(a)
+    return level_id ~= nil and level_id == level_of(b)
+end
+
+local function candidates(board)
+    local actor = db.actor
+    local current = level_of(actor)
+    local result = {}
+    if not current then return result end
+    local sid = story_objects.object_id_by_story_id
+    for id, entry in pairs(db.storage) do
+        local obj = entry.object and level.object_by_id(id)
+        if obj and id ~= actor:id() and (IsStalker(obj) or id == sid.esc_m_trader or id == sid.red_tech_forester)
+            and obj:section() ~= "coop_player_avatar" and obj:section() ~= "bar_duty_security_squad_leader"
+            and obj:alive() and obj:relation(actor) ~= game_object.enemy and level_of(obj) == current
+            and (board.config.companions_give_tasks or not obj:has_info("npcx_is_companion")) then
+            result[#result + 1] = obj
+        end
+    end
+    table.sort(result, function(a,b) return a:id() < b:id() end)
+    return result
+end
+
+local function install()
+    local board = ui_pda_taskboard_tab
+    if not (board and board.reset_taskboard) then return end
+    board.get_nearby_npcs = function() return candidates(board) end
+    local reset, generate = board.reset_taskboard, board.trigger_generate_available_tasks
+    local prepare, draw, details, accept = board.prepare_task, board.update_task_entry, board.get_more_task_details, board.accept_task
+    local rows, drawing = {}, nil
+    local offer = coop_quests_offer
+    local function remote() return coop_quests_core.live_player_mirror() end
+    board.reset_taskboard = function(tab)
+        rows = {}
+        if not remote() then return reset(tab) end
+        board.clear_taskboard_ui(tab)
+        local map = level_of(db.actor)
+        -- One batch at a time. A second click reuses the in-flight response.
+        local function finish()
+            if map == level_of(db.actor) and remote() then reset(tab) end
+        end
+        offer.request_offers(candidates(board), finish, true)
+    end
+    board.trigger_generate_available_tasks = function(npcs)
+        if not remote() then return generate(npcs) end
+        local active = task_manager.get_task_manager().task_info
+        for _, npc in ipairs(npcs) do
+            local list = {}
+            local o = offer.workshop_board_offer(npc:id())
+            for _, tid in ipairs(o and o.list or {}) do
+                if not active[tid] and o.tasks[tid] then list[#list + 1] = tid end
+            end
+            axr_task_manager.available_tasks[npc:id()] = list
+        end
+    end
+    board.prepare_task = function(row)
+        if remote() then
+            local d, line = offer.workshop_board_details(row.npc_id, row.task_id)
+            if not d then return end
+            row.workshop_line = line
+            row.task_description = board.get_long_task_description(row)
+        else
+            prepare(row)
+        end
+        row.workshop_fetch = workshop_quest_items.requirement(row.task_id)
+    end
+    board.get_more_task_details = function(i)
+        if remote() then return drawing and drawing.workshop_line end
+        return details(i)
+    end
+    board.update_task_entry = function(tab, i, row)
+        if not level.object_by_id(row.npc_id) then return end
+        rows[i] = row
+        local base = row.task_description
+        row.task_description = workshop_quest_items.describe(base, row.workshop_fetch)
+        drawing = row
+        draw(tab, i, row)
+        drawing = nil
+        row.task_description = base
+    end
+    board.accept_task = function(tab, i)
+        local row = rows[i]
+        if not row or not level.object_by_id(row.npc_id) then return board.reset_taskboard(tab) end
+        if remote() and not offer.workshop_board_details(row.npc_id, row.task_id) then return board.reset_taskboard(tab) end
+        if not remote() and row.workshop_fetch then
+            local r = row.workshop_fetch
+            save_var(db.actor, row.task_id .. "_fetch", r.sec)
+            save_var(db.actor, row.task_id .. "_fetch_count", r.need)
+        end
+        return accept(tab, i)
+    end
+end
+
+function on_game_start() install() end
+
+

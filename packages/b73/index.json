@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "catalog": "DE2D6BF76CE1",
+  "groups": {
+    "bhs": "192141e60509cf04e3914bcd53ac6ed62b2758308f5ad3900328c11f59c032cf",
+    "fdda": "e1bf29433c95468d36b1f3ae0438048abfe4a3edcd29eba77120bf81093e364a",
+    "host": "88ef1439155eb3adfd4b0b50f5ed1909aa837c1c77cc66e72fe8a3fcc9518dab",
+    "skills": "9ba7f1949f6078c5e4da595c85b8701a099bca1810b9839b7d8ae291eec0a5d8",
+    "sort": "67051ecb0bd817eae9a2e912ee90c66295254232f6c3a13460cc63ad3654eec5",
+    "sound": "ecc438cc8a7278828c7bb9ac56847b5e45f7234a5b20e86ac38e937de489005c",
+    "sss": "a758c6775a43163be2263dbd14853656654f35ccd65fe8b6353b279da9d6bcac",
+    "taskboard": "92057770e7b2eb5ffe545268eee34638efffdb88867b5b2c21db68fc81026921"
+  },
+  "overrides": [
+    {
+      "path": "configs/text/eng/st_workshop_quest_items.xml",
+      "sha": "1b562cee4cb4140ff77a2b934083f73e6839a9e8848e3aa06ff53aa9251b1d75",
+      "size": 571
+    },
+    {
+      "path": "configs/text/rus/st_workshop_quest_items.xml",
+      "sha": "2ab33b3c7196b60d2213521d280e5ff22b7a39c20e49918a61f727ad29452686",
+      "size": 586
+    },
+    {
+      "path": "configs/ui/workshop_fetch_panel.xml",
+      "sha": "b64ab00aa84da2f63ec99841e4a282df633d0f509497c0fbee3d462dc6c658fc",
+      "size": 356
+    },
+    {
+      "path": "scripts/coop_quests_offer.script",
+      "sha": "8d4be7bf8fec580e4dbc7540f924d8400f02e6e38f4dcff1eeb11fe7532126a4",
+      "size": 58339
+    },
+    {
+      "path": "scripts/workshop_auto_unload.script",
+      "sha": "cc279f9cd36e4a4e7e6594faf49d3d82ff4a367c066e640d64ed1d799b1e5f65",
+      "size": 3331
+    },
+    {
+      "path": "scripts/workshop_local_board.script",
+      "sha": "53d809e31e95d86a0ae0432e805216f750af397ecbf8eb787c0a703011ea6d9c",
+      "size": 4424
+    },
+    {
+      "path": "scripts/workshop_quest_items.script",
+      "sha": "bb9dcb757f31d3ef38f6cce71b07b0c096d9ae75176746c84b712b69f2faf0f4",
+      "size": 8347
+    },
+    {
+      "path": "scripts/workshop_world_sprint.script",
+      "sha": "d4cc397677e2074329d4a6c3b3f376ac28cdb9f6018fad9623d61f8525f893ec",
+      "size": 596
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+-- Personal sprint adjustment for this co-op world. speed.script composes it with other modifiers.
+local world_id = "6b19a639-6346"
+local key = "raylink_world_sprint_6b19a639"
+local active = false
+
+local function sync_sprint()
+    if not db.actor then return end
+    local wanted = coop_game_settings.running_id() == world_id
+    if wanted == active then return end
+    if wanted then
+        speed.add_speed(key, 1.15, true, false)
+    else
+        speed.remove_speed(key)
+    end
+    active = wanted
+end
+
+function on_game_start()
+    RegisterScriptCallback("actor_on_update", sync_sprint)
+end

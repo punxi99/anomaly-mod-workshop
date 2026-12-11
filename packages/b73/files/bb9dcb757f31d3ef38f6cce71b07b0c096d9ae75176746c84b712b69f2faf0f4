@@ -1,0 +1,170 @@
+-- Local PDA presentation. The network journal and turn-in rules remain owned by b73.
+local function tr(key) return game.translate_string("workshop_items_" .. key) end
+function requirement(tid)
+    local kind = task_manager.task_ini:r_string_ex(tid, "status_functor")
+    if kind ~= "actor_has_fetch_item" and kind ~= "actor_has_fetch_weapon_warfare" then return nil end
+    local sec = db.actor and load_var(db.actor, tid .. "_fetch")
+    if type(sec) ~= "string" or sec == "" then return nil end
+    local min = 0
+    if kind == "actor_has_fetch_weapon_warfare" then min = 0.60
+    elseif tid == "esc_2_12_stalker_nimble_task_1" or tid == "jup_b220_trapper_task_3" then min = 0.90 end
+    return {sec = sec, need = tonumber(load_var(db.actor, tid .. "_fetch_count")) or 1, min = min}
+end
+
+local cached = {}
+local valid_until = 0
+function invalidate() cached = {}; valid_until = 0 end
+-- Use a separate projection for clients: receiving it must never change RayLink's ownership checks.
+local function sync_owners()
+    if not coop_util.active() or not coop_mode.decides_world() then return end
+    local state = alife_storage_manager.get_state()
+    if not state then return end
+    local view = {}
+    for id in pairs(state.player_created_stashes or {}) do
+        local owner = (state.coop_stash_owner or {})[id]
+        if owner == nil then owner = (state.workshop_placed_stashes or {})[id] end
+        if owner ~= nil then view[id] = owner end
+    end
+    state.workshop_stash_owner_view = view
+end
+
+local function placed(data)
+    if not (data and data.stash_id and db.actor) then return end
+    if coop_util.active() and not (coop_mode.decides_world() and coop_mode.actor_is_player()) then return end
+    local state = alife_storage_manager.get_state()
+    if not state then return end
+    state.workshop_placed_stashes = state.workshop_placed_stashes or {}
+    state.workshop_placed_stashes[data.stash_id] = db.actor:id()
+    invalidate()
+end
+
+local function forgotten(se)
+    local state = alife_storage_manager.get_state()
+    if state and state.workshop_placed_stashes and se then state.workshop_placed_stashes[se.id] = nil end
+end
+
+local function count(r)
+    local now = time_global()
+    if now >= valid_until then cached = {}; valid_until = now + 1000 end
+    local key = r.sec .. ":" .. r.min .. ":" .. r.need
+    if cached[key] then return unpack(cached[key]) end
+    local session = coop_util.active()
+    local multi = (session or r.need > 1) and IsItem("multiuse", r.sec)
+    local allowed = {[r.sec] = true}
+    if r.sec:sub(1,3) == "af_" and r.min == 0 then
+        for _, suffix in ipairs({"_af_aam","_af_iam","_af_aac","_lead_box"}) do allowed[r.sec .. suffix] = true end
+    end
+    local function units(item)
+        if not allowed[item:section()] or (r.min > 0 and item:condition() < r.min) then return 0 end
+        return multi and item:get_remaining_uses() or 1
+    end
+    local function offline(id)
+        -- The world authority can enumerate direct ALife children without switching the box online.
+        if coop_util.active() and not coop_mode.decides_world() then return nil end
+        local se = alife_object(id)
+        if not se or se:section_name() ~= "inv_backpack" then return nil end
+        local n = 0
+        for child in alife():get_children(se) do
+            local item = alife_object(child)
+            if not item then return nil end
+            if allowed[item:section_name()] then
+                if multi or r.min > 0 then return nil end
+                n = n + 1
+            end
+        end
+        return n
+    end
+    local carried, stored, unseen = 0, 0, 0
+    local belt = {}
+    if session then db.actor:iterate_belt(function(_,item) belt[item:id()] = true end) end
+    db.actor:iterate_inventory(function(_,item)
+        if not session or not belt[item:id()] or item:section() ~= r.sec then carried = carried + units(item) end
+    end, nil)
+    local state = alife_storage_manager.get_state()
+    local stashes = state and state.player_created_stashes
+    local mirror = session and not coop_mode.decides_world()
+    local owners = state and (mirror and state.workshop_stash_owner_view or (not mirror and state.coop_stash_owner)) or {}
+    local me = db.actor:id()
+    if mirror then me = coop_mods_core.hid(me) end
+    local unknown = not state or (mirror and (not state.workshop_stash_owner_view or not me or me == 0))
+    for raw_id in pairs(stashes or {}) do
+        local id = tonumber(raw_id)
+        local owner = owners[raw_id]
+        if owner == nil and state and not mirror then owner = (state.workshop_placed_stashes or {})[raw_id] end
+        if session and (owner == nil or me == nil or (mirror and me == 0)) then
+            unknown = true
+        elseif (not session and owner == nil) or owner == me then
+            local local_id = id
+            if mirror then local_id = id and coop_mods_core.lid(id) end
+            local box = local_id and level.object_by_id(local_id)
+            if box and box:section() == "inv_backpack" then
+                local n = 0
+                local ok = pcall(function() box:iterate_inventory_box(function(_,item) n = n + units(item) end, box) end)
+                if ok then stored = stored + n else unseen = unseen + 1 end
+            else
+                local ok, n = pcall(offline, local_id)
+                if ok and n then stored = stored + n else unseen = unseen + 1 end
+            end
+        end
+    end
+    cached[key] = {carried, stored, unseen, unknown}
+    return carried, stored, unseen, unknown
+end
+function describe(text, r)
+    if not r then return text end
+    local held, stored, unseen, unknown = count(r)
+    local line = string.format(tr("counts"), held, r.need, stored)
+    if IsItem("ammo", r.sec) then line = line .. tr("boxes")
+    elseif (coop_util.active() or r.need > 1) and IsItem("multiuse", r.sec) then line = line .. tr("uses") end
+    if r.min > 0 then line = line .. string.format(tr("condition"), math.floor(r.min * 100 + 0.5)) end
+    if unseen > 0 then line = line .. string.format(tr("unseen"), unseen) end
+    if unknown then line = line .. tr("partial") end
+    return (text or "") .. "\\n" .. line
+end
+-- eptTasks is a native b73 page. Attach a presentation-only panel for the locally tracked task.
+local panel, label, previous
+local next_draw, next_book = 0, 0
+local function hide()
+    if panel then panel:Show(false) end
+    previous = nil
+end
+local function update()
+    local now = time_global()
+    if now >= next_book then next_book = now + 2500; sync_owners() end
+    if now < next_draw then return end
+    next_draw = now + 250
+    local menu = ActorMenu.get_pda_menu()
+    if not (db.actor and menu and menu:IsShown() and menu:GetActiveSection() == "eptTasks") then hide(); return end
+    local tm = task_manager.get_task_manager()
+    local tid = tm and coop_tasks_mirror.active_task(tm)
+    local r = tid and requirement(tid)
+    if not r then hide(); return end
+    if not panel then
+        local xml = CScriptXmlInit()
+        xml:ParseFile("workshop_fetch_panel.xml")
+        panel = xml:InitStatic("panel", menu)
+        label = xml:InitTextWnd("panel:label", panel)
+        panel:Enable(false)
+    end
+    local text = describe(ui_item.get_sec_name(r.sec), r)
+    if text ~= previous then label:SetText(text); previous = text end
+    panel:Show(true)
+end
+local function reset()
+    -- Native menus own their children and may be rebuilt across a load.
+    panel, label, previous = nil, nil, nil
+    next_draw, next_book = 0, 0
+    invalidate()
+end
+function on_game_start()
+    coop_economy_mdata.register_world_key("workshop_stash_owner_view")
+    RegisterScriptCallback("on_before_level_changing", hide)
+    RegisterScriptCallback("on_game_load", reset)
+    RegisterScriptCallback("actor_on_update", update)
+    RegisterScriptCallback("actor_on_stash_create", placed)
+    RegisterScriptCallback("server_entity_on_unregister", forgotten)
+    RegisterScriptCallback("actor_on_item_take", invalidate)
+    RegisterScriptCallback("actor_on_item_drop", invalidate)
+    RegisterScriptCallback("actor_on_item_take_from_box", invalidate)
+    RegisterScriptCallback("actor_on_item_put_in_box", invalidate)
+end

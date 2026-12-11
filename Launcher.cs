@@ -64,7 +64,7 @@ public class LauncherWindow {
         }
         using(var stream=AssetStream("zone.jpg")) {
             var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=stream;image.EndInit();image.Freeze();
-            Get<Image>("Hero").Source=image;
+            Get<Image>("Hero").Source=image; Get<Image>("HomeHero").Source=image;
         }
         folder=Get<TextBox>("Folder");folder.Text=initialRoot; code=Get<TextBox>("Code");log=Get<TextBox>("Log");
         status=Get<TextBlock>("Status");count=Get<TextBlock>("Count");progress=Get<ProgressBar>("Progress");
@@ -73,7 +73,8 @@ public class LauncherWindow {
         try { initial=preferences.Update(InitialSelection,ids=>false); }
         catch(Exception ex) { initial=InitialSelection(); Report("Не удалось прочитать выбор модов: "+ex.Message); }
         foreach(var a in catalog.Catalog) AddRow(a,initial.Contains(a.name));
-        RefreshCount(); Page("Catalog");
+        RefreshCount(); Page("Catalog"); SetAdvanced(false);
+        Click("Advanced",()=>SetAdvanced(true)); Click("BackHome",()=>SetAdvanced(false));
         foreach(var page in new[]{"Catalog","Friends","Log"}) {
             string target=page; Click("Nav"+page,()=>Page(target));
         }
@@ -81,9 +82,7 @@ public class LauncherWindow {
         Click("Min",()=>Window.WindowState=WindowState.Minimized);Click("Max",Maximize);Click("CloseWin",()=>Window.Close());
         Get<Grid>("TitleBar").MouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==2) Maximize();else if(e.LeftButton==MouseButtonState.Pressed) Window.DragMove();};
         Window.Closing+=(s,e)=>{if(busy){e.Cancel=true;status.Text="Дождитесь окончания операции."; }};
-        Click("Browse",()=>{using(var dialog=new System.Windows.Forms.FolderBrowserDialog{SelectedPath=folder.Text,Description="Выберите папку game сборки RayLink Anomaly Co-op b73"}) {
-            if(dialog.ShowDialog(new Owner(Window))==System.Windows.Forms.DialogResult.OK) folder.Text=dialog.SelectedPath;
-        }});
+        Click("Browse",()=>BrowseFolder()); Click("HomeBrowse",()=>BrowseFolder());
         foreach(var name in new[]{"Install","Download","Check","Restore","ShareInstalled"}) {
             string mode=name;Get<Button>(name).Click+=async(s,e)=>await Operate(mode);
         }
@@ -107,6 +106,20 @@ public class LauncherWindow {
     void Maximize(){Window.WindowState=Window.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;}
     void Click(string name,Action action){Get<Button>(name).Click+=(s,e)=>{try {action();}catch(Exception ex){Error(ex);}};}
     void Error(Exception ex){Report("Ошибка · "+ex.Message);MessageBox.Show(Window,ex.Message,"Мастерская модов",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    bool BrowseFolder(){
+        using(var dialog=new System.Windows.Forms.FolderBrowserDialog{SelectedPath=folder.Text,Description="Выберите папку game сборки RayLink Anomaly Co-op b73"}) {
+            if(dialog.ShowDialog(new Owner(Window))!=System.Windows.Forms.DialogResult.OK) return false;
+            folder.Text=dialog.SelectedPath;
+            return true;
+        }
+    }
+    void SetAdvanced(bool advanced){
+        var visibility=advanced?Visibility.Visible:Visibility.Collapsed;
+        foreach(var name in new[]{"Rail","AdvancedHero","AdvancedBody","BackHome"}) Get<UIElement>(name).Visibility=visibility;
+        Get<ColumnDefinition>("RailWidth").Width=new GridLength(advanced?62:0);
+        Get<Grid>("HomePage").Visibility=advanced?Visibility.Collapsed:Visibility.Visible;
+        if(advanced) Page("Catalog");
+    }
     void Page(string page){
         foreach(var name in new[]{"Catalog","Friends","Log"}){
             Get<Grid>(name+"Page").Visibility=name==page?Visibility.Visible:Visibility.Collapsed;
@@ -145,7 +158,7 @@ public class LauncherWindow {
         foreach(var name in new[]{"Install","Download","Check","ShareSelected"}) Get<Button>(name).IsEnabled=!busy && ids.Length>0;
     }
     void SetBusy(bool value){
-        busy=value;foreach(var name in new[]{"InstallPublished","HostExport","HostImport","Browse","Restore","ShareInstalled","ApplyCode","Folder","Code","ModRows"}) Get<UIElement>(name).IsEnabled=!busy;
+        busy=value;foreach(var name in new[]{"InstallPublished","HomeBrowse","HostExport","HostImport","Browse","Restore","ShareInstalled","ApplyCode","Folder","Code","ModRows"}) Get<UIElement>(name).IsEnabled=!busy;
         progress.Visibility=busy?Visibility.Visible:Visibility.Collapsed;progress.IsIndeterminate=busy;progress.Value=0;RefreshCount();
     }
     void CopyCode(string[] ids){
@@ -155,15 +168,13 @@ public class LauncherWindow {
     }
     async Task InstallPublished(){
         if(busy) return;
+
         SetBusy(true);
         try {
+            if(!File.Exists(Path.Combine(folder.Text,"fsgame.ltx")) && !BrowseFolder()) return;
             var engine=new Engine(folder.Text,Engine.DefaultCache,Report);
             Report("Проверяю опубликованную сборку b73…");
             var release=await Task.Run(()=>PublishedPack.Latest(engine.CatalogId));
-            var question="Установить сборку хоста "+release.tag+" в выбранную папку? Мастерская загрузит доработки и при необходимости архивы модов, указанных хостом. Закройте игру перед установкой.";
-            if(MessageBox.Show(Window,question,"Сборка с GitHub",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes){
-                Report("Установка отменена."); return;
-            }
             await Task.Run(()=>release.Install(engine,Report));
         } catch(Exception ex){Error(ex);} finally{SetBusy(false);}
     }
