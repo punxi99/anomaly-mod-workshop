@@ -1,0 +1,6 @@
+{
+  "configs/text/eng/st_workshop_quest_items.xml": "3b3867345b41488951e7644826520f4d23721b73b93eeab386fc7d54d3029de8",
+  "configs/text/rus/st_workshop_quest_items.xml": "320e9e3ef84e721cdf59a10cc3a776cd8fedc4b09606ab8ac94bff4e8582b60d",
+  "scripts/workshop_quest_items.script": "f974f819ae5b8a7ff429210ca8d938128d8bc8d3add5de08a43e35696f881bd5",
+  "scripts/workshop_auto_unload.script": "9ea2b4f668ccd0ae5503b9ae74756b0926879ecf4faff239c5d442f0492a3244"
+}

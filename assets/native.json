@@ -1,0 +1,350 @@
+{
+ "game": "Anomaly 1.5.3",
+ "files": [
+  {
+   "path": "db/configs/ai.db0",
+   "size": 14937,
+   "required": true
+  },
+  {
+   "path": "db/configs/configs.db0",
+   "size": 6466242,
+   "required": true
+  },
+  {
+   "path": "db/configs/scripts.db0",
+   "size": 1664911,
+   "required": true
+  },
+  {
+   "path": "db/configs/spawns.db0",
+   "size": 17406321,
+   "required": true
+  },
+  {
+   "path": "db/files.db0",
+   "size": 390057,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_jupiter.db0",
+   "size": 427449955,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_jupiter_underground.db0",
+   "size": 65005822,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_k00_marsh.db0",
+   "size": 332049798,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_k01_darkscape.db0",
+   "size": 171999551,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_k02_trucks_cemetery.db0",
+   "size": 376391954,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l01_escape.db0",
+   "size": 295730493,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l02_garbage.db0",
+   "size": 220411030,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l03_agroprom.db0",
+   "size": 249862144,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l03u_agr_underground.db0",
+   "size": 110766688,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l04_darkvalley.db0",
+   "size": 335378504,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l04u_labx18.db0",
+   "size": 61116596,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l05_bar.db0",
+   "size": 215019282,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l06_rostok.db0",
+   "size": 180603017,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l07_military.db0",
+   "size": 288550402,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l08_yantar.db0",
+   "size": 190028662,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l08u_brainlab.db0",
+   "size": 50297830,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l09_deadcity.db0",
+   "size": 224399959,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l10_limansk.db0",
+   "size": 229729833,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l10_radar.db0",
+   "size": 229228761,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l10_red_forest.db0",
+   "size": 169327434,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l10u_bunker.db0",
+   "size": 81461341,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l11_hospital.db0",
+   "size": 52178368,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l11_pripyat.db0",
+   "size": 305606337,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l12_stancia.db0",
+   "size": 237300894,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l12_stancia_2.db0",
+   "size": 364282852,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l12u_control_monolith.db0",
+   "size": 43363947,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l12u_sarcofag.db0",
+   "size": 118121868,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l13_generators.db0",
+   "size": 344962236,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_l13u_warlab.db0",
+   "size": 94203759,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_labx8.db0",
+   "size": 26563606,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_pripyat.db0",
+   "size": 508998195,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_y04_pole.db0",
+   "size": 141332401,
+   "required": true
+  },
+  {
+   "path": "db/levels/level_zaton.db0",
+   "size": 415301142,
+   "required": true
+  },
+  {
+   "path": "db/levels/levels.db0",
+   "size": 2120877,
+   "required": true
+  },
+  {
+   "path": "db/meshes/anims.db0",
+   "size": 1278817,
+   "required": true
+  },
+  {
+   "path": "db/meshes/meshes.db0",
+   "size": 105828115,
+   "required": true
+  },
+  {
+   "path": "db/meshes/meshes_actors.db0",
+   "size": 424776457,
+   "required": true
+  },
+  {
+   "path": "db/meshes/meshes_dynamics.db0",
+   "size": 444009913,
+   "required": true
+  },
+  {
+   "path": "db/meshes/meshes_weapons.db0",
+   "size": 462575032,
+   "required": true
+  },
+  {
+   "path": "db/shaders.db0",
+   "size": 935729,
+   "required": true
+  },
+  {
+   "path": "db/sounds/sounds.db0",
+   "size": 195156921,
+   "required": true
+  },
+  {
+   "path": "db/sounds/sounds_ambient.db0",
+   "size": 132901583,
+   "required": true
+  },
+  {
+   "path": "db/sounds/sounds_music.db0",
+   "size": 400590793,
+   "required": true
+  },
+  {
+   "path": "db/sounds/sounds_voices.db0",
+   "size": 362236244,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures.db0",
+   "size": 536936846,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures.db1",
+   "size": 537372991,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures.db2",
+   "size": 538265858,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures.db3",
+   "size": 537144601,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures.db4",
+   "size": 421714604,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_actors.db0",
+   "size": 537119289,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_actors.db1",
+   "size": 387798266,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_concrete.db0",
+   "size": 537279792,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_concrete.db1",
+   "size": 38354230,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_detail.db0",
+   "size": 513288641,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_metal.db0",
+   "size": 538861081,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_metal.db1",
+   "size": 104489345,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_sky.db0",
+   "size": 298048856,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_stone.db0",
+   "size": 478670177,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_ui.db0",
+   "size": 66704429,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_weapons.db0",
+   "size": 536981947,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_weapons.db1",
+   "size": 539409018,
+   "required": true
+  },
+  {
+   "path": "db/textures/textures_weapons.db2",
+   "size": 285666626,
+   "required": true
+  },
+  {
+   "path": "default-44100.mhr",
+   "size": 80354,
+   "required": false
+  },
+  {
+   "path": "default-48000.mhr",
+   "size": 80354,
+   "required": false
+  }
+ ]
+}
