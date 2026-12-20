@@ -152,12 +152,21 @@ impl Job {
             }
             let archive = self.fetch(a)?;
             let tmp = tempdir()?;
+            let private = tmp.path().join("archive.bin");
+            fs::copy(&archive, &private)?;
+            ensure!(
+                digest(&private)? == a.sha,
+                "Архив изменился при установке · {}",
+                a.file
+            );
+            let outdir = tmp.path().join("out");
+            fs::create_dir(&outdir)?;
             self.say(format!("Распаковка {} · {} файлов", a.name, list.len()));
             let out = tool("tar.exe")
                 .arg("-xf")
-                .arg(&archive)
+                .arg(&private)
                 .arg("-C")
-                .arg(tmp.path())
+                .arg(&outdir)
                 .output()?;
             ensure!(
                 out.status.success(),
@@ -165,7 +174,7 @@ impl Job {
                 String::from_utf8_lossy(&out.stderr)
             );
             for f in list {
-                let src = tmp.path().canonicalize()?.join(&f.src);
+                let src = outdir.canonicalize()?.join(&f.src);
                 links(&src)?;
                 let dest = stage.join(&f.path);
                 fs::create_dir_all(dest.parent().unwrap())?;
@@ -365,18 +374,37 @@ impl Job {
     }
     pub fn run(&self, action: &str, arg: Option<&Path>) -> Result<Option<String>> {
         check_ids(&self.ids)?;
+        if action == "archive" {
+            self.import_archive(arg.context("Выберите архив")?)?;
+            return Ok(None);
+        }
         if action == "download"
             || (!native_mode(&self.root) && matches!(action, "install" | "check"))
         {
             ensure!(!self.ids.is_empty(), "Выберите хотя бы один мод");
         }
         if action == "download" {
-            for a in &self.pack.archives {
-                if self.ids.contains(&a.name) {
-                    self.fetch(a)?;
+            let wanted: Vec<_> = self
+                .pack
+                .archives
+                .iter()
+                .filter(|a| self.ids.contains(&a.name))
+                .collect();
+            let mut failed = Vec::new();
+            for a in &wanted {
+                if let Err(e) = self.fetch(a) {
+                    self.say(format!("{} · {e:#}", a.file));
+                    failed.push(a.file.as_str());
                 }
             }
-            self.say("Архивы готовы");
+            ensure!(
+                failed.is_empty(),
+                "Готово {} из {}. Не загружены: {}",
+                wanted.len() - failed.len(),
+                wanted.len(),
+                failed.join(", ")
+            );
+            self.say(format!("Архивы готовы · {}", wanted.len()));
             return Ok(None);
         }
         #[cfg(target_os = "macos")]

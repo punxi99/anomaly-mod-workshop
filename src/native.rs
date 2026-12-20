@@ -56,14 +56,24 @@ impl List {
         );
         Ok(v)
     }
+    fn write(&self, dir: &Path) -> Result<()> {
+        let p = dir.join("modlist.json");
+        links(&p)?;
+        save(&p, self)
+    }
     fn replace(&self, dir: &Path) -> Result<()> {
         let p = dir.join("modlist.json");
         let old = Self::read(&p)?;
-        if self != &old {
-            let backup = dir.parent().unwrap().join("previous.json");
-            links(&backup)?;
-            save(&backup, &old)?;
-            save(&p, self)?;
+        if self == &old {
+            return Ok(());
+        }
+        let backup = dir.parent().unwrap().join("previous.json");
+        links(&backup)?;
+        let previous = Self::read(&backup).unwrap_or_default();
+        save(&backup, &old)?;
+        if let Err(e) = save(&p, self) {
+            let _ = save(&backup, &previous);
+            return Err(e);
         }
         Ok(())
     }
@@ -82,8 +92,23 @@ impl Job {
         let meta = dir.join("mod.json");
         links(&meta)?;
         ensure!(meta.is_file(), "Мод {id} ещё не установлен");
-        for f in self.pack.files.iter().filter(|a| a.r#mod == id) {
-            let dest = game(&dir.join("content"), &f.path)?;
+        let m: serde_json::Value = json(&meta)?;
+        ensure!(
+            m["schema"] == 1 && m["id"] == folder(id),
+            "Повреждён mod.json · {id}"
+        );
+        ensure!(
+            self.pack
+                .archives
+                .iter()
+                .find(|a| a.name == id)
+                .is_some_and(|a| m["source"]["sha256"] == a.sha.as_str()),
+            "mod.json ссылается на другой архив · {id}"
+        );
+        let content = dir.join("content");
+        let files: Vec<_> = self.pack.files.iter().filter(|a| a.r#mod == id).collect();
+        for f in &files {
+            let dest = game(&content, &f.path)?;
             ensure!(
                 current(&dest)?.as_ref() == Some(&f.sha),
                 "Изменён файл {} · {}",
@@ -91,6 +116,33 @@ impl Job {
                 f.path
             );
         }
+        let root = content.join("gamedata");
+        let mut extra = vec![];
+        for e in walkdir::WalkDir::new(&root) {
+            let e = e?;
+            links(e.path())?;
+            if !e.file_type().is_file() {
+                continue;
+            }
+            let rel = e
+                .path()
+                .strip_prefix(&root)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !files.iter().any(|f| f.path == rel) {
+                extra.push(rel);
+            }
+        }
+        ensure!(
+            extra.is_empty(),
+            "Лишние файлы в моде {} · {}",
+            id,
+            extra.join(", ")
+        );
+        ensure!(
+            m["file_count"].as_u64() == Some(files.len() as u64),
+            "Не совпало число файлов · {id}"
+        );
         Ok(())
     }
     fn add_mod(&self, dir: &Path, id: &str, name: &str) -> Result<()> {
@@ -98,7 +150,16 @@ impl Job {
         let dest = dir.join(&slug);
         links(&dest)?;
         if dest.try_exists()? {
-            return self.check_mod(&dest, id);
+            match self.check_mod(&dest, id) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_millis());
+                    self.say(format!("Пересобираю {id} · {e:#}"));
+                    fs::rename(&dest, dir.join(format!("{slug}.broken-{stamp}")))?;
+                }
+            }
         }
         let temp = tempfile::Builder::new()
             .prefix("staging-")
@@ -141,17 +202,18 @@ impl Job {
     pub fn profile(&self, action: &str, state: &Path) -> Result<Option<String>> {
         let dir = state.join("Mods");
         links(&dir)?;
-        let list = List::read(&dir.join("modlist.json"))?;
+        let list = |dir: &Path| List::read(&dir.join("modlist.json"));
         match action {
-            "installed" => return Ok(Some(encode(&list.ids())?)),
+            "installed" => return Ok(Some(encode(&list(&dir)?.ids())?)),
             "check" => {
+                let active = list(&dir)?;
                 for id in &self.ids {
                     self.check_mod(&dir.join(folder(id)), id)?;
                 }
                 self.say(format!(
                     "Проверено модов {} · активно {}",
                     self.ids.len(),
-                    list.ids().len()
+                    active.ids().len()
                 ));
             }
             "install" => {
@@ -163,7 +225,9 @@ impl Job {
                 };
                 for (id, name, _) in MODS {
                     if self.ids.contains(id) {
-                        self.add_mod(&dir, id, name)?;
+                        self.add_mod(&dir, id, name).with_context(|| {
+                            format!("Мод {name} недоступен. Активный список не изменён, уже подготовленные файлы сохранены")
+                        })?;
                         new.mods.push(Item {
                             id: folder(id),
                             enabled: true,
@@ -183,11 +247,11 @@ impl Job {
                 for id in old.ids() {
                     self.check_mod(&dir.join(folder(&id)), &id)?;
                 }
-                old.replace(&dir)?;
+                old.write(&dir)?;
                 self.say("Восстановлен предыдущий набор модов");
             }
             "status" => {
-                let ids = list.ids();
+                let ids = list(&dir)?.ids();
                 self.say(format!(
                     "Активный набор · {}",
                     if ids.is_empty() {
@@ -201,7 +265,7 @@ impl Job {
             "play" | "clean" => {
                 fs::create_dir_all(&dir)?;
                 if action == "play" {
-                    for id in list.ids() {
+                    for id in list(&dir)?.ids() {
                         self.check_mod(&dir.join(folder(&id)), &id)?;
                     }
                 }

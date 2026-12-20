@@ -12,7 +12,11 @@
 
 ## Профили
 
-Папка ~/Library/Application Support/Anomaly Workshop содержит настройки, downloads и Profiles. Для каждой установки создаётся отдельный профиль по полному пути. Внутри профиля находятся Mods/modlist.json, папки отдельных модов, игровые настройки, сохранения и launch.log. Кнопки запуска используют движок из stalker-anomaly-silicon-apple.app или anomaly.app в /Applications и ~/Applications. Для собственного исполняемого файла доступна переменная SILICONAPPLE_ENGINE. Основной лаунчер использует свои настройки и сохранения.
+Папка ~/Library/Application Support/Anomaly Workshop содержит настройки, downloads и Profiles. Для каждой установки создаётся отдельный профиль по полному пути. Внутри профиля находятся Mods/modlist.json, папки отдельных модов и launch.log. Игровые настройки и сохранения появляются в профиле только в изолированном режиме. Кнопки запуска используют движок из stalker-anomaly-silicon-apple.app или anomaly.app в /Applications и ~/Applications. Для собственного исполняемого файла доступна переменная SILICONAPPLE_ENGINE. Основной лаунчер использует свои настройки и сохранения.
+
+### Совместный режим с RayLink
+
+Если игра запускается из сборки RayLink, задайте переменные окружения приложения в LSEnvironment файла Info.plist: RAYLINK_DATA — каталог данных Anomaly, RAYLINK_ENGINE — путь к исполняемому файлу anomaly. Для этой папки мастерская использует стандартные appdata, сохранения и лаунчер RayLink: сохранения лежат в ~/Library/Application Support/Anomaly/appdata/savedgames, моды остаются в профиле мастерской. Для любой другой папки игры продолжает действовать изолированный профиль. Переменная SILICONAPPLE_ENGINE относится только к изолированному режиму.
 
 Ссылки на форматы [модов](https://github.com/Premium00/stalker-anomaly-silicon-apple/blob/v0.1.3/engine/docs/ios-port/MOD-MANAGER.md) и [архивов игры](https://github.com/Premium00/stalker-anomaly-silicon-apple/blob/v0.1.3/launcher/Sources/SiliconApple/Resources/anomaly-153-files.json).
 
@@ -31,5 +35,5 @@ cargo build --locked --release --target aarch64-apple-darwin
 python3 bundle.py target/aarch64-apple-darwin/release/anomaly-workshop
 ```
 
-Архив и .app появятся в dist. Скрипт применяет локальную подпись и вызывает codesign --verify --strict на Mac. Готовый архив из этой поставки собран кросс-компиляцией на Windows и проверен без запуска на Mac. Для теста профиля с настоящими архивами задайте TEST_ANOMALY и TEST_CACHE и запустите cargo test --release native_profile_roundtrip -- --ignored. Для Windows см. WINDOWS.md.
+Для воспроизводимой упаковки задайте перед bundle.py переменные окружения: RAYLINK_DATA, RAYLINK_ENGINE и SILICONAPPLE_ROOT попадут в LSEnvironment, а WORKSHOP_ARCHIVES=<каталог с архивами модов> вложит их в Contents/Resources/Archives до подписи. Архив и .app появятся в dist. Скрипт применяет локальную подпись и вызывает codesign --verify --strict на Mac. Готовый архив из этой поставки собран кросс-компиляцией на Windows и проверен без запуска на Mac. Для теста профиля с настоящими архивами задайте TEST_ANOMALY и TEST_CACHE и запустите cargo test --release native_profile_roundtrip -- --ignored. Для Windows см. WINDOWS.md.
 

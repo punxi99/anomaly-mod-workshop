@@ -65,6 +65,7 @@ enum Event {
 struct App {
     folder: String,
     ids: Ids,
+    moddb: Map<String, u32>,
     tab: usize,
     code: String,
     log: Vec<String>,
@@ -166,13 +167,21 @@ impl App {
     }
     fn body(&mut self, u: &mut Ui) {
         let native = native_mode(Path::new(self.folder.trim()));
+        #[cfg(target_os = "macos")]
+        let shared = native && platform_mac::raylink(Path::new(self.folder.trim()));
+        #[cfg(not(target_os = "macos"))]
+        let shared = false;
         u.horizontal(|u| {
             u.add(eg::Image::new(&self.icon).fit_to_exact_size(eg::vec2(48., 48.)));
             u.vertical(|u| {
                 u.heading(R::new("Anomaly Mod Workshop").strong().size(23.));
                 u.label(
                     R::new(if native {
-                        "ANOMALY   /   1.5.3      •      APPLE SILICON"
+                        if shared {
+                            "RAYLINK   /   1.5.3      •      APPLE SILICON"
+                        } else {
+                            "ANOMALY   /   1.5.3      •      APPLE SILICON"
+                        }
                     } else {
                         "RAYLINK   /   b73      •      RUST   2.0   BETA"
                     })
@@ -233,10 +242,28 @@ impl App {
         u.add_space(5.);
         panel(u, |u| match self.tab {
             0 if native => {
-                u.colored_label(OK, "MACOS   /   ОТДЕЛЬНЫЙ ПРОФИЛЬ");
+                u.colored_label(
+                    OK,
+                    if shared {
+                        "MACOS   /   ОБЩИЕ ДАННЫЕ С RAYLINK"
+                    } else {
+                        "MACOS   /   ОТДЕЛЬНЫЙ ПРОФИЛЬ"
+                    },
+                );
                 u.add_space(8.);
-                u.heading(R::new("Anomaly 1.5.3").size(25.));
-                u.label("Выберите папку Anomaly с каталогом db. Для запуска нужен установленный движок Anomaly для Apple Silicon.");
+                u.heading(
+                    R::new(if shared {
+                        "RayLink · Anomaly 1.5.3"
+                    } else {
+                        "Anomaly 1.5.3"
+                    })
+                    .size(25.),
+                );
+                u.label(if shared {
+                    "Данные игры и движок берутся из сборки RayLink. Моды мастерская держит в своём профиле."
+                } else {
+                    "Выберите папку Anomaly с каталогом db. Для запуска нужен установленный движок Anomaly для Apple Silicon."
+                });
                 u.add_space(12.);
                 u.horizontal_wrapped(|u| {
                     if primary(u, "Играть с профилем") {
@@ -250,7 +277,11 @@ impl App {
                     }
                 });
                 u.add_space(10.);
-                u.colored_label(DIM,"В каталоге выберите моды и сохраните профиль. Сохранения мастерской хранятся отдельно. Синхронизация хоста и ZIP доступны только для сборки RayLink b73.");
+                u.colored_label(DIM, if shared {
+                    "Сохранения и настройки общие с RayLink: ~/Library/Application Support/Anomaly/appdata/savedgames. Моды мастерская держит отдельно, в своём профиле."
+                } else {
+                    "В каталоге выберите моды и сохраните профиль. Сохранения мастерской хранятся отдельно. Синхронизация хоста и ZIP доступны только для сборки RayLink b73."
+                });
             }
             0 => {
                 u.colored_label(OK, "GITHUB   /   punxi99 · anomaly-mod-workshop");
@@ -277,6 +308,14 @@ impl App {
                         self.ids = MODS.iter().map(|m| m.0.into()).collect();
                         self.store(None)
                     }
+                    if u.small_button("Все без SSS").clicked() {
+                        self.ids = MODS
+                            .iter()
+                            .filter(|m| m.0 != "sss")
+                            .map(|m| m.0.into())
+                            .collect();
+                        self.store(None)
+                    }
                     if u.small_button("Снять выбор").clicked() {
                         self.ids.clear();
                         self.store(None)
@@ -300,8 +339,20 @@ impl App {
                                     format!("{:.1} МБ", size as f32 / 1e6)
                                 },
                             );
+                            if let Some(n) = self.moddb.get(id).filter(|n| **n != 0) {
+                                u.hyperlink_to(
+                                    R::new("ModDB").size(13.),
+                                    format!("https://www.moddb.com/addons/start/{n}"),
+                                );
+                            }
                         });
                     });
+                    if id == "sss" {
+                        u.colored_label(
+                            ERR,
+                            "Для Screen Space Shaders нужен оригинальный архив 160 300 234 байта. Другие версии несовместимы с каталогом b73 — импортируйте его кнопкой «Добавить архив…».",
+                        );
+                    }
                 }
                 u.add_space(6.);
                 u.horizontal(|u| {
@@ -321,7 +372,18 @@ impl App {
                     if u.button("Скачать в кэш").clicked() {
                         self.start("download", None)
                     }
+                    if u.button("Добавить архив…").clicked() {
+                        if let Some(p) = rfd::FileDialog::new()
+                            .set_title("Оригинальный архив мода")
+                            .add_filter("Архив мода", &["zip", "7z"])
+                            .pick_file()
+                        {
+                            self.start("archive", Some(p))
+                        }
+                    }
                 });
+                u.add_space(6.);
+                u.colored_label(DIM, "Если автоматическая загрузка недоступна, скачайте архив со страницы мода в браузере и нажмите «Добавить архив…» — мастерская сверит SHA-256 и сохранит файл в кэш.");
             }
             _ => {
                 u.heading("Код набора");
@@ -522,6 +584,7 @@ pub fn start() -> Result<()> {
                 #[cfg(target_os = "macos")]
                 folder: platform_mac::defaults().display().to_string(),
                 ids: selected(),
+                moddb: pack().archives.iter().map(|a| (a.name.clone(), a.id)).collect(),
                 tab: 0,
                 code: String::new(),
                 log: vec![],

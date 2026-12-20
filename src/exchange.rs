@@ -197,6 +197,73 @@ impl Job {
         )?;
         Plan::index(&self.pack, json(&p)?, base)
     }
+    pub fn import_archive(&self, source: &Path) -> Result<()> {
+        let meta = fs::symlink_metadata(source)?;
+        ensure!(meta.is_file(), "Выберите архив ZIP или 7z");
+        let size = meta.len();
+        let names: Vec<&str> = self
+            .pack
+            .archives
+            .iter()
+            .filter(|a| MODS.iter().any(|m| m.0 == a.name && m.2 == size))
+            .map(|a| a.name.as_str())
+            .collect();
+        let link = |id: &str| {
+            self.pack
+                .archives
+                .iter()
+                .find(|a| a.name == id)
+                .filter(|a| a.id != 0)
+                .map(|a| format!(" · https://www.moddb.com/addons/start/{}", a.id))
+                .unwrap_or_default()
+        };
+        let label =
+            |id: &str| MODS.iter().find(|m| m.0 == id).map_or(id.to_owned(), |m| m.1.to_owned());
+        ensure!(
+            !names.is_empty(),
+            "{}",
+            match MODS
+                .iter()
+                .min_by_key(|m| m.2.abs_diff(size))
+                .filter(|m| m.2.abs_diff(size) * 20 < m.2)
+            {
+                Some((id, name, want)) => format!(
+                    "По размеру файл похож на {name}: {size} байт против {want}. Нужен оригинал из каталога b73{}",
+                    link(id)
+                ),
+                None => format!(
+                    "Файл не совпадает по размеру ни с одним архивом каталога b73 · {size} байт"
+                ),
+            }
+        );
+        let sha = digest(source)?;
+        let a = self
+            .pack
+            .archives
+            .iter()
+            .find(|a| a.sha == sha && names.iter().any(|n| *n == a.name))
+            .with_context(|| {
+                let name = names.first().copied().unwrap_or("");
+                format!(
+                    "Размер соответствует {} ({size} байт), но SHA-256 отличается: файл повреждён или это другая версия. Нужен оригинал из каталога b73{}",
+                    names.iter().map(|n| label(n)).collect::<Vec<_>>().join(", "),
+                    link(name)
+                )
+            })?;
+        self.store_archive(a, source)?;
+        self.say(format!("Архив проверен и добавлен в кэш · {}", label(&a.name)));
+        Ok(())
+    }
+    fn store_archive(&self, a: &Archive, source: &Path) -> Result<()> {
+        let dest = self.cache.join(&a.file);
+        links(&dest)?;
+        fs::create_dir_all(&self.cache)?;
+        let mut tmp = NamedTempFile::new_in(&self.cache)?;
+        io::copy(&mut File::open(source)?, &mut tmp)?;
+        ensure!(digest(tmp.path())? == a.sha, "Не совпала SHA-256 · {}", a.file);
+        tmp.persist(dest)?;
+        Ok(())
+    }
     pub fn fetch(&self, a: &Archive) -> Result<PathBuf> {
         let (_, name, size) = MODS.iter().find(|m| m.0 == a.name).unwrap();
         let dest = self.cache.join(&a.file);
@@ -204,6 +271,27 @@ impl Job {
         if current(&dest)?.as_ref() == Some(&a.sha) {
             self.say(format!("Кэш проверен · {name}"));
             return Ok(dest);
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(dir) = env::current_exe()?.parent().and_then(Path::parent) {
+            let bundled = dir.join("Resources/Archives").join(&a.file);
+            if bundled.is_file() {
+                if bundled.metadata()?.len() != *size {
+                    self.say(format!(
+                        "Встроенный архив {name} другого размера · ищу другой источник"
+                    ));
+                } else {
+                    match self.store_archive(a, &bundled) {
+                        Ok(()) => {
+                            self.say(format!("Архив проверен · {name}"));
+                            return Ok(dest);
+                        }
+                        Err(e) => self.say(format!(
+                            "Встроенный архив {name} не подошёл · {e:#} · ищу другой источник"
+                        )),
+                    }
+                }
+            }
         }
         fs::create_dir_all(&self.cache)?;
         let tmp = tempfile::tempdir_in(&self.cache)?;
@@ -219,7 +307,10 @@ impl Job {
         } else {
             let url = format!("https://www.moddb.com/addons/start/{}", a.id);
             let jar = tmp.path().join("cookies");
-            get(&url, &p, 4194304, Some((&jar, "https://www.moddb.com/")))?;
+            get(&url, &p, 4194304, Some((&jar, "https://www.moddb.com/")))
+                .with_context(|| {
+                    format!("{name} · ModDB не отдал файл. Откройте {url} в браузере и добавьте архив кнопкой «Добавить архив…»")
+                })?;
             let html = fs::read_to_string(&p)?;
             let prefix = format!("/downloads/mirror/{}/", a.id);
             let mirror = html
@@ -230,7 +321,7 @@ impl Job {
                             .bytes()
                             .all(|c| c.is_ascii_hexdigit() || c == b'/')
                 })
-                .context("ModDB не вернул зеркало. Поместите оригинальный архив в кэш.")?;
+                .context("ModDB не вернул ссылку на файл. Откройте страницу мода в браузере и добавьте архив кнопкой «Добавить архив…»")?;
             get(
                 &format!("https://www.moddb.com{mirror}"),
                 &p,
@@ -239,7 +330,7 @@ impl Job {
             )?;
             ensure!(
                 p.metadata()?.len() == *size && digest(&p)? == a.sha,
-                "Архив не совпадает с каталогом · {name}"
+                "Другая версия {name} на ModDB · нужен оригинал {size} байт из каталога b73"
             );
         }
         fs::rename(p, &dest)?;

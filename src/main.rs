@@ -247,18 +247,55 @@ impl Job {
         Ok(ids)
     }
 }
+fn options(rest: &[String]) -> Result<Option<Ids>> {
+    let mut only: Option<Ids> = None;
+    let mut i = 0;
+    while i < rest.len() {
+        let s = rest[i].as_str();
+        if s == "--only" {
+            ensure!(only.is_none(), "Параметр --only указан дважды");
+            let list = rest.get(i + 1).context("--only требует список модов")?;
+            ensure!(!list.starts_with("--"), "--only требует список модов");
+            let ids: Ids = list
+                .split(',')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            ensure!(!ids.is_empty(), "--only требует хотя бы один мод");
+            check_ids(&ids)?;
+            only = Some(ids);
+            i += 2;
+        } else if s == "--taskboard" {
+            i += 1;
+        } else if s.starts_with("--") {
+            bail!("Неизвестный параметр {s}");
+        } else {
+            i += 1;
+        }
+    }
+    Ok(only)
+}
 fn main() -> Result<()> {
     let a: Vec<_> = env::args().collect();
     if a.len() == 1 {
         return ui::start();
     }
     ensure!(a.len() >= 5, "action game cache log [option]");
+    links(Path::new(&a[4])).context("Журнал не должен проходить через символические ссылки")?;
     let log = std::sync::Mutex::new(File::create(&a[4])?);
-    let ids = MODS
-        .iter()
-        .filter(|m| m.0 != "taskboard" || a.iter().any(|s| s == "--taskboard"))
-        .map(|m| m.0.into())
-        .collect();
+    let only = options(&a[5..])?;
+    ensure!(
+        only.is_none() || matches!(a[1].as_str(), "check" | "download" | "install"),
+        "--only доступен только для check, download, install"
+    );
+    let ids: Ids = match only {
+        Some(ids) => ids,
+        None => MODS
+            .iter()
+            .filter(|m| m.0 != "taskboard" || a.iter().any(|s| s == "--taskboard"))
+            .map(|m| m.0.into())
+            .collect(),
+    };
     let j = Job {
         root: PathBuf::from(&a[2]),
         cache: PathBuf::from(&a[3]),
@@ -268,7 +305,11 @@ fn main() -> Result<()> {
             let _ = writeln!(log.lock().unwrap(), "{s}");
         }),
     };
-    let r = j.run(&a[1], a.get(5).map(Path::new));
+    let arg = a
+        .get(5)
+        .map(Path::new)
+        .filter(|p| !p.to_string_lossy().starts_with("--"));
+    let r = j.run(&a[1], arg);
     if let Err(e) = &r {
         j.say(format!("Ошибка — {e:#}"))
     }

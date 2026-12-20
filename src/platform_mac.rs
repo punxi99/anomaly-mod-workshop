@@ -39,6 +39,9 @@ pub fn defaults() -> PathBuf {
             return s.into();
         }
     }
+    if let Some(shared) = env::var_os("RAYLINK_DATA") {
+        return shared.into();
+    }
     let p = env::var_os("SILICONAPPLE_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -48,6 +51,16 @@ pub fn defaults() -> PathBuf {
                 .join("stalker-anomaly-silicon-apple")
         });
     p.join("Anomaly")
+}
+pub fn raylink(root: &Path) -> bool {
+    let Some(base) = env::var_os("RAYLINK_DATA") else { return false };
+    let Ok(data) = Path::new(&base).canonicalize() else { return false };
+    root.canonicalize().is_ok_and(|p| p == data)
+}
+fn executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    p.metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 pub fn launch(root: &Path, state: &Path, clean: bool) -> Result<()> {
     let home = PathBuf::from(env::var_os("HOME").context("HOME")?);
@@ -60,22 +73,43 @@ pub fn launch(root: &Path, state: &Path, clean: bool) -> Result<()> {
         options.push(dir.join("stalker-anomaly-silicon-apple.app").join(bundled));
         options.push(dir.join("anomaly.app/Contents/MacOS/anomaly"));
     }
-    let engine = options.into_iter().find(|p| p.is_file()).context(
-        "Установите stalker-anomaly-silicon-apple.app в «Программы» и откройте его один раз",
-    )?;
-    let log = File::create(state.join("launch.log"))?;
+    let shared = raylink(root);
+    let engine = if shared {
+        let raw = PathBuf::from(env::var_os("RAYLINK_ENGINE").context("Не задан путь к RayLink")?);
+        let p = raw
+            .canonicalize()
+            .with_context(|| format!("Не найден RayLink · {}", raw.display()))?;
+        ensure!(executable(&p), "RayLink не исполняемый · {}", p.display());
+        p
+    } else {
+        options
+            .into_iter()
+            .filter_map(|p| p.canonicalize().ok())
+            .find(|p| executable(p))
+            .context(
+                "Установите stalker-anomaly-silicon-apple.app в «Программы» и откройте его один раз",
+            )?
+    };
+    let log_path = state.join("launch.log");
+    links(&log_path)?;
+    let log = File::create(&log_path)?;
     let mut cmd = Command::new(engine);
     cmd.current_dir(state)
-        .env("ANOMALY_STATE_ROOT", state)
         .env("ANOMALY_MODS_ROOT", state.join("Mods"))
         .arg("--data-root")
         .arg(root)
-        .arg("--no-launcher")
         .stdout(log.try_clone()?)
         .stderr(log);
+    if shared {
+        cmd.env_remove("ANOMALY_STATE_ROOT")
+           .env_remove("ANOMALY_NO_LAUNCHER")
+           .env_remove("ANOMALY_OVERLAY");
+    } else {
+        cmd.env("ANOMALY_STATE_ROOT", state).arg("--no-launcher");
+    }
     if clean {
         cmd.arg("--mods-off");
-    } else {
+    } else if !shared {
         cmd.args(["--graphics-profile", "none"]);
     }
     let mut child = cmd.spawn()?;

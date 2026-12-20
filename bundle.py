@@ -7,6 +7,7 @@ exe=app/'Contents/MacOS/AnomalyWorkshop'
 res=app/'Contents/Resources'
 exe.parent.mkdir(parents=True,exist_ok=True)
 res.mkdir(exist_ok=True)
+shutil.rmtree(res/'Archives',ignore_errors=True)
 shutil.copyfile(sys.argv[1],exe)
 exe.chmod(0o755)
 plist={'CFBundleExecutable':exe.name,'CFBundleName':name,'CFBundleDisplayName':name,
@@ -14,10 +15,17 @@ plist={'CFBundleExecutable':exe.name,'CFBundleName':name,'CFBundleDisplayName':n
 'CFBundleShortVersionString':'2.0.0','CFBundleVersion':'2','LSMinimumSystemVersion':'14.0',
 'CFBundleIconFile':'Workshop.icns','NSPrincipalClass':'NSApplication','NSHighResolutionCapable':True,
 'NSSupportsAutomaticGraphicsSwitching':True,'CFBundleDevelopmentRegion':'ru'}
+ls={k:os.environ[k] for k in ('SILICONAPPLE_ROOT','RAYLINK_DATA','RAYLINK_ENGINE') if os.environ.get(k)}
+if ls:plist['LSEnvironment']=ls
 (exe.parent.parent/'Info.plist').write_bytes(plistlib.dumps(plist))
 png=P('assets/workshop-mark.png').read_bytes()
 assert struct.unpack_from('>II',png,16)==(256,256)
 (res/'Workshop.icns').write_bytes(struct.pack('>4sI4sI',b'icns',len(png)+16,b'ic08',len(png)+8)+png)
+arch=os.environ.get('WORKSHOP_ARCHIVES')
+if arch:
+    (res/'Archives').mkdir(exist_ok=True)
+    for f in sorted(P(arch).glob('*')):
+        if f.is_file():shutil.copy2(f,res/'Archives'/f.name)
 if sys.platform=='darwin':
  subprocess.run(['codesign','--force','--sign','-',str(app)],check=True)
  subprocess.run(['codesign','--verify','--strict',str(app)],check=True)
